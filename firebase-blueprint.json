@@ -1,0 +1,824 @@
+{
+  "entities": {
+    "Incident": {
+      "title": "Incident",
+      "description": "Represents an automated or active infrastructure/application incident.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "service": { "type": "string", "maxLength": 128 },
+        "cluster": { "type": "string", "maxLength": 128 },
+        "layer": { 
+          "type": "string", 
+          "enum": ["Network", "Hardware", "OS", "Application", "User Interface", "AI Workloads"] 
+        },
+        "severity": { 
+          "type": "string", 
+          "enum": ["info", "warning", "critical", "disaster"] 
+        },
+        "status": { 
+          "type": "string", 
+          "enum": ["detecting", "analyzing", "auto_healing", "healed", "pending_approval", "investigating"] 
+        },
+        "assignedEngineer": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "maxLength": 128 },
+            "email": { "type": "string", "maxLength": 128 },
+            "avatar": { "type": "string", "maxLength": 256 },
+            "role": { "type": "string", "maxLength": 64 }
+          }
+        },
+        "healProgress": { "type": "number" },
+        "actionTaken": { "type": "string", "maxLength": 512 },
+        "detectedAt": { "type": "string", "maxLength": 64 },
+        "timeSaved": { "type": "string", "maxLength": 64 },
+        "riskLevel": { 
+          "type": "string", 
+          "enum": ["low", "medium", "high"] 
+        }
+      },
+      "required": ["id", "tenantId", "title", "layer", "severity", "status", "detectedAt"]
+    },
+    "SystemLayerHealth": {
+      "title": "SystemLayerHealth",
+      "description": "Health status of infrastructure and application monitoring layers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "layer": { 
+          "type": "string", 
+          "enum": ["Network", "Hardware", "OS", "Application", "User Interface", "AI Workloads"] 
+        },
+        "status": { 
+          "type": "string", 
+          "enum": ["healthy", "degraded", "critical"] 
+        },
+        "uptimePercent": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "errorRatePercent": { "type": "number" },
+        "activeIncidentsCount": { "type": "number" },
+        "lastChecked": { "type": "string", "maxLength": 64 },
+        "tenantId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "layer", "status", "tenantId"]
+    },
+    "KPIRecord": {
+      "title": "KPIRecord",
+      "description": "Core metric aggregates for the operations dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 128 },
+        "value": { "type": "string", "maxLength": 64 },
+        "numericValue": { "type": "number" },
+        "targetValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "progressPercent": { "type": "number" },
+        "label": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "value", "progressPercent", "tenantId"]
+    },
+    "ObservabilityConnector": {
+      "title": "ObservabilityConnector",
+      "description": "Configured integration connector for infrastructure or application telemetry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["cloud_native", "third_party"] },
+        "provider": { "type": "string", "maxLength": 64 },
+        "layer": { 
+          "type": "string", 
+          "enum": ["Network", "Hardware & Resources", "Operating System", "Application/Middleware", "User Interface", "AI/LLM Workloads"] 
+        },
+        "status": { "type": "string", "enum": ["connected", "error", "not_configured"] },
+        "endpoint": { "type": "string", "maxLength": 256 },
+        "lastSync": { "type": "string", "maxLength": 64 },
+        "metricsCount": { "type": "number" },
+        "tenantId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "type", "provider", "layer", "status", "tenantId"]
+    },
+    "CorrelatedIncident": {
+      "title": "CorrelatedIncident",
+      "description": "Correlated and deduplicated incident cluster synthesized from multiple raw alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "disaster"] },
+        "status": { "type": "string", "enum": ["new", "investigating", "auto-resolved", "escalated"] },
+        "correlatedAlertsCount": { "type": "number" },
+        "detectedAt": { "type": "string", "maxLength": 64 },
+        "cluster": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "tenantId", "title", "layer", "severity", "status", "correlatedAlertsCount"]
+    },
+    "KnownPattern": {
+      "title": "KnownPattern",
+      "description": "Historical incident pattern fingerprint learned over time.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "fingerprint": { "type": "string", "maxLength": 64 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "repeatCount": { "type": "number" },
+        "typicalRootCause": { "type": "string", "maxLength": 512 }
+      },
+      "required": ["id", "tenantId", "name", "fingerprint", "layer", "repeatCount"]
+    },
+    "SlaPolicy": {
+      "title": "SlaPolicy",
+      "description": "Configurable severity-to-priority-and-SLA matrix entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "disaster"] },
+        "priority": { "type": "string", "enum": ["P1", "P2", "P3", "P4"] },
+        "responseSla": { "type": "string", "maxLength": 64 },
+        "resolutionSla": { "type": "string", "maxLength": 64 },
+        "autoRemediationGracePeriod": { "type": "string", "maxLength": 64 },
+        "escalationTarget": { "type": "string", "maxLength": 128 },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["id", "severity", "priority", "responseSla", "resolutionSla"]
+    },
+    "Runbook": {
+      "title": "Runbook",
+      "description": "Remediation runbook playbook specification with ordered execution steps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "version": { "type": "string", "maxLength": 32 },
+        "autoApprove": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 1024 },
+        "author": { "type": "string", "maxLength": 128 },
+        "lastUpdated": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "name", "layer", "riskLevel", "version"]
+    },
+    "RemediationAction": {
+      "title": "RemediationAction",
+      "description": "Active or historical remediation workflow run and audit execution record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "runbookId": { "type": "string", "maxLength": 128 },
+        "runbookName": { "type": "string", "maxLength": 256 },
+        "targetLayer": { "type": "string", "maxLength": 64 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["pending_approval", "running", "succeeded", "failed", "rolled_back"] },
+        "targetResource": { "type": "string", "maxLength": 256 },
+        "triggeredAt": { "type": "string", "maxLength": 64 },
+        "linkedIncidentId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "tenantId", "runbookId", "runbookName", "riskLevel", "status", "triggeredAt"]
+    },
+    "AIGovernanceModel": {
+      "title": "AIGovernanceModel",
+      "description": "Monitored AI model deployment, token spend rate, drift telemetry, and kill-switch control state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "endpoint": { "type": "string", "maxLength": 256 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "throttled", "killed", "degraded"] },
+        "killSwitchActive": { "type": "boolean" },
+        "spendRateTokensPerMin": { "type": "number" },
+        "costRateDollarsPerHour": { "type": "number" },
+        "qualityScore": { "type": "number" },
+        "driftDrop24h": { "type": "number" },
+        "dailyBudgetDollars": { "type": "number" },
+        "alertThresholdPercent": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "name", "provider", "status", "killSwitchActive"]
+    },
+    "KnowledgeArticle": {
+      "title": "KnowledgeArticle",
+      "description": "Postmortems and engineering runbook knowledge articles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["postmortem", "runbook_guide", "architecture_note", "troubleshooting"] },
+        "title": { "type": "string", "maxLength": 256 },
+        "summary": { "type": "string", "maxLength": 2048 },
+        "contentMarkdown": { "type": "string" },
+        "layer": { "type": "string", "enum": ["Network", "Hardware", "OS", "Application", "UI", "AI Workloads"] },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "sourceIncidentId": { "type": "string", "maxLength": 128 },
+        "sourceIncidentTitle": { "type": "string", "maxLength": 256 },
+        "author": { "type": "string", "maxLength": 128 },
+        "authorRole": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "viewCount": { "type": "number" },
+        "isVerified": { "type": "boolean" }
+      },
+      "required": ["id", "tenantId", "type", "title", "summary", "layer", "createdAt"]
+    },
+    "IntegrationConnector": {
+      "title": "IntegrationConnector",
+      "description": "Outbound third-party notification and on-call alerting connectors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["pagerduty", "opsgenie", "slack", "msteams", "servicenow", "jira"] },
+        "name": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["on_call", "chatops", "itsm_ticketing"] },
+        "status": { "type": "string", "enum": ["connected", "error", "degraded", "not_configured"] },
+        "enabled": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 512 }
+      },
+      "required": ["id", "tenantId", "type", "name", "status", "enabled"]
+    },
+    "IntegrationRoutingRule": {
+      "title": "IntegrationRoutingRule",
+      "description": "Severity and monitoring layer routing rules for outbound alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "enabled": { "type": "boolean" },
+        "severity": { "type": "string", "enum": ["disaster", "critical", "warning", "info", "all"] },
+        "layer": { "type": "string" },
+        "debounceMinutes": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "name", "enabled", "severity", "layer"]
+    },
+    "OutboundNotificationLog": {
+      "title": "OutboundNotificationLog",
+      "description": "Ledger of outbound webhook alerts and diagnostic dispatches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string" },
+        "incidentId": { "type": "string", "maxLength": 128 },
+        "incidentTitle": { "type": "string", "maxLength": 256 },
+        "connectorType": { "type": "string" },
+        "connectorName": { "type": "string" },
+        "deliveryStatus": { "type": "string", "enum": ["delivered", "failed", "retrying", "queued"] },
+        "httpStatusCode": { "type": "number" },
+        "latencyMs": { "type": "number" }
+      },
+      "required": ["id", "tenantId", "timestamp", "incidentId", "connectorType", "deliveryStatus"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable, append-only cryptographic audit logs of system actions and human approvals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string" },
+        "action": { "type": "string" },
+        "actionCategory": { "type": "string" },
+        "actionLabel": { "type": "string" },
+        "module": { "type": "string" },
+        "status": { "type": "string" },
+        "severity": { "type": "string" },
+        "integrityHash": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "timestamp", "action", "actionCategory", "module", "status", "integrityHash"]
+    },
+    "ComplianceReport": {
+      "title": "ComplianceReport",
+      "description": "Synthesized compliance audit reports across SOC 2, ISO 27001, HIPAA, and DORA standards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "framework": { "type": "string" },
+        "title": { "type": "string" },
+        "generatedAt": { "type": "string" },
+        "digitalSignature": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "framework", "title", "generatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["super_admin", "tenant_admin", "ops_engineer", "approver", "auditor", "viewer"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "pending"] }
+      },
+      "required": ["uid", "email", "tenantId", "role", "status"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Enterprise tenant fleet workspace configuration and usage metrics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "slug": { "type": "string", "maxLength": 128 },
+        "tier": { "type": "string", "enum": ["Enterprise", "Scale", "Starter"] },
+        "status": { "type": "string", "enum": ["active", "suspended", "provisioning", "archived"] },
+        "region": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "slug", "tier", "status"]
+    },
+    "RolePermission": {
+      "title": "RolePermission",
+      "description": "RBAC role definition and permitted module matrix.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 512 }
+      },
+      "required": ["role", "name"]
+    },
+    "FinOpsSummary": {
+      "title": "FinOpsSummary",
+      "description": "Tenant cloud cost optimization summary and waste detection metrics.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "totalMonthlySpendUSD": { "type": "number" },
+        "estimatedMonthlySavingsUSD": { "type": "number" }
+      },
+      "required": ["tenantId"]
+    },
+    "StructuredSOP": {
+      "title": "StructuredSOP",
+      "description": "Structured Standard Operating Procedure extracted from uploaded documents or authored for autonomous remediation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 512 },
+        "purpose": { "type": "string", "maxLength": 2000 },
+        "version": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["draft", "testing", "pending_approval", "approved", "active", "deprecated"] },
+        "cloudPlatform": { "type": "string", "maxLength": 64 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "sourceDocumentId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "status"]
+    },
+    "UploadedSOPDocument": {
+      "title": "UploadedSOPDocument",
+      "description": "Metadata and text preview for uploaded SOP source documents.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 256 },
+        "format": { "type": "string", "maxLength": 32 },
+        "version": { "type": "string", "maxLength": 64 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "extractedSopId": { "type": "string", "maxLength": 128 },
+        "approvalStatus": { "type": "string", "enum": ["draft", "pending_review", "approved", "rejected"] }
+      },
+      "required": ["id", "fileName", "format"]
+    },
+    "SkillPackage": {
+      "title": "SkillPackage",
+      "description": "Modular executable skill package linked to SOPs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "version": { "type": "string", "maxLength": 64 },
+        "platform": { "type": "string", "maxLength": 64 },
+        "risk": { "type": "string", "enum": ["low", "medium", "high"] },
+        "approvalStatus": { "type": "string", "enum": ["pending_approval", "approved", "active", "deprecated"] }
+      },
+      "required": ["id", "name", "version"]
+    },
+    "AutonomousRemediationAgent": {
+      "title": "AutonomousRemediationAgent",
+      "description": "Deployed custom autonomous remediation agent bound to an SOP with configurable rule triggers and safety guardrails.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 512 },
+        "agentSpecialty": { "type": "string", "enum": ["database_recovery", "k8s_workload", "network_edge", "gpu_inference", "storage_finops", "custom_sop"] },
+        "status": { "type": "string", "enum": ["active", "shadow", "paused"] },
+        "boundSopId": { "type": "string", "maxLength": 128 },
+        "boundSopTitle": { "type": "string", "maxLength": 256 },
+        "cloudPlatform": { "type": "string", "enum": ["AWS", "Kubernetes", "GCP", "Azure", "Hybrid"] },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "deployedBy": { "type": "string", "maxLength": 128 },
+        "deployedRole": { "type": "string", "maxLength": 64 },
+        "deployedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "name", "status", "boundSopId", "cloudPlatform", "riskLevel"]
+    },
+    "TenantSeedState": {
+      "title": "TenantSeedState",
+      "description": "Tracks which operational domains have been one-time seeded per tenant.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "seededDomains": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["tenantId", "seededDomains"]
+    },
+    "DecisionPolicy": {
+      "title": "DecisionPolicy",
+      "description": "Configurable autonomous vs human-in-the-loop routing policy in the Decision Engine.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 1024 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "enabled": { "type": "boolean" },
+        "autoApprove": { "type": "boolean" },
+        "confidenceThreshold": { "type": "number" },
+        "blastRadiusLimit": { "type": "number" },
+        "maxAutoExecutionsPerHour": { "type": "number" },
+        "cooldownMinutes": { "type": "number" },
+        "escalationTarget": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "tenantId", "name", "layer", "riskLevel", "enabled"]
+    },
+    "DecisionPolicyChangelog": {
+      "title": "DecisionPolicyChangelog",
+      "description": "Immutable change-history record for Decision Engine policy updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "actor": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "policyId": { "type": "string", "maxLength": 128 },
+        "policyName": { "type": "string", "maxLength": 256 },
+        "field": { "type": "string", "maxLength": 64 },
+        "previousValue": { "type": "string", "maxLength": 256 },
+        "newValue": { "type": "string", "maxLength": 256 },
+        "rationale": { "type": "string", "maxLength": 512 }
+      },
+      "required": ["id", "tenantId", "timestamp", "policyId", "policyName", "field"]
+    },
+    "DecisionSimulation": {
+      "title": "DecisionSimulation",
+      "description": "Dry-run policy simulation output captured in Decision Engine Simulator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["replay", "synthetic"] },
+        "sourceIncidentId": { "type": "string", "maxLength": 128 },
+        "signalTitle": { "type": "string", "maxLength": 256 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "disaster"] },
+        "confidence": { "type": "number" },
+        "predictedOutcome": { "type": "string", "maxLength": 64 },
+        "matchedPolicyId": { "type": "string", "maxLength": 128 },
+        "matchedPolicyName": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "executedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "tenantId", "mode", "signalTitle", "predictedOutcome", "createdAt"]
+    },
+    "LiveWebhookAlert": {
+      "title": "LiveWebhookAlert",
+      "description": "Inbound monitoring webhook alert ingested into Healix for correlation and Decision Engine routing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 256 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "disaster"] },
+        "layer": { "type": "string", "maxLength": 64 },
+        "service": { "type": "string", "maxLength": 128 },
+        "cluster": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["received", "correlated", "promoted", "dismissed"] },
+        "receivedAt": { "type": "string", "maxLength": 64 },
+        "confidence": { "type": "number" },
+        "promotedIncidentId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "tenantId", "source", "title", "severity", "status", "receivedAt"]
+    },
+    "ObservabilityMetric": {
+      "title": "ObservabilityMetric",
+      "description": "Live infrastructure & application telemetry metric entry in Observability Hub.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "unit": { "type": "string", "maxLength": 32 },
+        "currentValue": { "type": "string", "maxLength": 64 },
+        "threshold": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["normal", "warning", "critical"] }
+      },
+      "required": ["id", "tenantId", "name", "layer", "provider", "status"]
+    },
+    "AIRouterConfig": {
+      "title": "AIRouterConfig",
+      "description": "Tenant SLM/LLM model router configuration, fallback policy, and service rules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "config": { "type": "object" },
+        "servicePolicies": { "type": "array" },
+        "stats": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "config"]
+    },
+    "RemediationPlaybook": {
+      "title": "RemediationPlaybook",
+      "description": "Visual DAG remediation playbook node graph definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 1024 },
+        "layer": { "type": "string", "maxLength": 64 },
+        "riskLevel": { "type": "string", "enum": ["low", "medium", "high"] },
+        "version": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "name", "layer", "riskLevel"]
+    },
+    "ShadowEvaluation": {
+      "title": "ShadowEvaluation",
+      "description": "Shadow-mode dry-run execution comparison against live production telemetry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "incidentId": { "type": "string", "maxLength": 128 },
+        "incidentTitle": { "type": "string", "maxLength": 256 },
+        "playbookName": { "type": "string", "maxLength": 256 },
+        "status": { "type": "string", "enum": ["evaluated", "approved", "flagged", "diverged"] },
+        "confidence": { "type": "number" },
+        "simulatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "incidentTitle", "playbookName", "status"]
+    },
+    "ImmuneGateCheck": {
+      "title": "ImmuneGateCheck",
+      "description": "Pre-deployment immune-gate safety verification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "targetService": { "type": "string", "maxLength": 128 },
+        "verdict": { "type": "string", "enum": ["passed", "blocked", "warning"] },
+        "riskScore": { "type": "number" },
+        "checkedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "title", "verdict"]
+    },
+    "SopDriftFinding": {
+      "title": "SopDriftFinding",
+      "description": "Detected divergence between SOP playbook definitions and live infrastructure state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "sopId": { "type": "string", "maxLength": 128 },
+        "sopTitle": { "type": "string", "maxLength": 256 },
+        "driftType": { "type": "string", "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "status": { "type": "string", "enum": ["open", "acknowledged", "resolved"] },
+        "detectedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "sopId", "sopTitle", "status"]
+    },
+    "PostmortemAction": {
+      "title": "PostmortemAction",
+      "description": "Follow-up engineering action item tracked from incident postmortems.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "articleId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "owner": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "done"] },
+        "dueDate": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "tenantId", "articleId", "title", "status"]
+    },
+    "PilotActivation": {
+      "title": "PilotActivation",
+      "description": "Tenant pilot readiness activation state and completed checklist steps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tenantId": { "type": "string", "maxLength": 128 },
+        "activated": { "type": "boolean" },
+        "activatedAt": { "type": "string", "maxLength": 64 },
+        "stepsCompleted": { "type": "array" }
+      },
+      "required": ["id", "tenantId", "activated"]
+    },
+    "PersonaConfig": {
+      "title": "PersonaConfig",
+      "description": "Role-based onboarding journey, module visibility, and tour configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 512 },
+        "enabledModules": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "role", "name"]
+    }
+  },
+  "firestore": {
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Real-time fleet incident telemetry and remediation records."
+    },
+    "/system_health/{layerId}": {
+      "schema": { "$ref": "#/entities/SystemLayerHealth" },
+      "description": "Multi-layer status indicators across network, hardware, OS, application, UI, and AI workloads."
+    },
+    "/kpis/{kpiId}": {
+      "schema": { "$ref": "#/entities/KPIRecord" },
+      "description": "Aggregated KPI metric summaries for dashboard overview."
+    },
+    "/observability_connectors/{connectorId}": {
+      "schema": { "$ref": "#/entities/ObservabilityConnector" },
+      "description": "Observability telemetry connectors and ingestion endpoints."
+    },
+    "/correlated_incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/CorrelatedIncident" },
+      "description": "Correlated/deduplicated incident telemetry."
+    },
+    "/known_patterns/{patternId}": {
+      "schema": { "$ref": "#/entities/KnownPattern" },
+      "description": "Learned incident patterns and recurring fingerprints."
+    },
+    "/sla_matrix/{policyId}": {
+      "schema": { "$ref": "#/entities/SlaPolicy" },
+      "description": "Configurable SLA matrix policies."
+    },
+    "/runbooks/{runbookId}": {
+      "schema": { "$ref": "#/entities/Runbook" },
+      "description": "Remediation runbook catalog with ordered execution steps."
+    },
+    "/remediations/{remediationId}": {
+      "schema": { "$ref": "#/entities/RemediationAction" },
+      "description": "Active and completed remediation actions with approval and audit trails."
+    },
+    "/ai_governance_models/{modelId}": {
+      "schema": { "$ref": "#/entities/AIGovernanceModel" },
+      "description": "Monitored AI model endpoints, quality drift scorecards, cost tracking, and kill switches."
+    },
+    "/knowledge_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/KnowledgeArticle" },
+      "description": "Searchable postmortems, incident RCA summaries, and engineering runbook knowledge bases."
+    },
+    "/integration_connectors/{connectorId}": {
+      "schema": { "$ref": "#/entities/IntegrationConnector" },
+      "description": "Outbound third-party notification and on-call alerting connectors."
+    },
+    "/integration_routing_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/IntegrationRoutingRule" },
+      "description": "Severity and monitoring layer routing rules for outbound alerts."
+    },
+    "/integration_outbound_logs/{logId}": {
+      "schema": { "$ref": "#/entities/OutboundNotificationLog" },
+      "description": "Ledger of outbound webhook alerts and diagnostic dispatches."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable, append-only cryptographic audit logs of system actions and human approvals."
+    },
+    "/compliance_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ComplianceReport" },
+      "description": "Synthesized compliance audit reports across SOC 2, ISO 27001, HIPAA, and DORA standards."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles and tenant RBAC roles."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Enterprise multi-tenant fleet configurations."
+    },
+    "/role_permissions/{roleId}": {
+      "schema": { "$ref": "#/entities/RolePermission" },
+      "description": "RBAC permission definitions per role."
+    },
+    "/finops_summaries/{tenantId}": {
+      "schema": { "$ref": "#/entities/FinOpsSummary" },
+      "description": "FinOps spend analytics and autonomous cloud optimization summaries."
+    },
+    "/structured_sops/{sopId}": {
+      "schema": { "$ref": "#/entities/StructuredSOP" },
+      "description": "Structured Standard Operating Procedures with procedures, validation, and rollback safeguards."
+    },
+    "/uploaded_sop_documents/{docId}": {
+      "schema": { "$ref": "#/entities/UploadedSOPDocument" },
+      "description": "Uploaded SOP source documents and inline text previews."
+    },
+    "/skill_packages/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillPackage" },
+      "description": "Modular executable skill packages linked to SOP runbooks."
+    },
+    "/autonomous_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AutonomousRemediationAgent" },
+      "description": "Custom autonomous remediation agents bound to SOPs with configurable trigger rules and guardrails."
+    },
+    "/tenant_seed_state/{tenantId}": {
+      "schema": { "$ref": "#/entities/TenantSeedState" },
+      "description": "Persistent per-tenant sentinel tracking one-time Firestore seeding completion."
+    },
+    "/decision_policies/{policyId}": {
+      "schema": { "$ref": "#/entities/DecisionPolicy" },
+      "description": "Configurable autonomous and human-governed Decision Engine policies."
+    },
+    "/decision_policy_changelog/{entryId}": {
+      "schema": { "$ref": "#/entities/DecisionPolicyChangelog" },
+      "description": "Immutable policy changelog ledger for Decision Engine governance."
+    },
+    "/decision_simulations/{simId}": {
+      "schema": { "$ref": "#/entities/DecisionSimulation" },
+      "description": "Persisted dry-run Decision Engine replay and synthetic simulations."
+    },
+    "/live_webhook_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/LiveWebhookAlert" },
+      "description": "Tenant-scoped live monitoring webhook alerts and routing outcomes."
+    },
+    "/observability_metrics/{metricId}": {
+      "schema": { "$ref": "#/entities/ObservabilityMetric" },
+      "description": "Tenant-scoped infrastructure and application telemetry metrics."
+    },
+    "/ai_router_configs/{tenantId}": {
+      "schema": { "$ref": "#/entities/AIRouterConfig" },
+      "description": "Tenant SLM/LLM model router configuration and routing policies."
+    },
+    "/remediation_playbooks/{playbookId}": {
+      "schema": { "$ref": "#/entities/RemediationPlaybook" },
+      "description": "Tenant-scoped visual remediation playbook graphs."
+    },
+    "/shadow_evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/ShadowEvaluation" },
+      "description": "Shadow-mode policy and remediation dry-run evaluations."
+    },
+    "/immune_gate_checks/{checkId}": {
+      "schema": { "$ref": "#/entities/ImmuneGateCheck" },
+      "description": "Pre-deployment immune-gate safety checks and verdicts."
+    },
+    "/sop_drift_findings/{findingId}": {
+      "schema": { "$ref": "#/entities/SopDriftFinding" },
+      "description": "SOP drift detections comparing playbooks to live infrastructure."
+    },
+    "/postmortem_actions/{actionId}": {
+      "schema": { "$ref": "#/entities/PostmortemAction" },
+      "description": "Action items tracked from incident postmortems."
+    },
+    "/pilot_activation/{tenantId}": {
+      "schema": { "$ref": "#/entities/PilotActivation" },
+      "description": "Tenant pilot readiness and activation checklist state."
+    },
+    "/persona_configs/{roleId}": {
+      "schema": { "$ref": "#/entities/PersonaConfig" },
+      "description": "Persona onboarding journeys and RBAC module visibility configs."
+    }
+  }
+}

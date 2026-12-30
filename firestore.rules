@@ -1,0 +1,532 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'renulixx@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserRole() {
+      return hasUserDoc() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : '';
+    }
+
+    function currentUserTenantId() {
+      return hasUserDoc() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.tenantId : '';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapAdmin() || (isSignedIn() && currentUserRole() == 'super_admin');
+    }
+
+    function isTenantAdmin() {
+      return isSuperAdmin() || (isSignedIn() && currentUserRole() == 'tenant_admin');
+    }
+
+    function isAdminOrOps() {
+      return isSuperAdmin()
+        || (isSignedIn() && currentUserRole() in ['tenant_admin', 'ops_engineer', 'approver']);
+    }
+
+    function canReadTenantDoc(data) {
+      return isSuperAdmin()
+        || (isSignedIn() && (!('tenantId' in data) || data.tenantId == '' || data.tenantId == currentUserTenantId()));
+    }
+
+    function canWriteTenantDoc(data) {
+      return isSuperAdmin()
+        || (!('tenantId' in data) || data.tenantId == '' || data.tenantId == currentUserTenantId());
+    }
+
+    function isValidRole(r) {
+      return r is string && r in ['super_admin', 'tenant_admin', 'ops_engineer', 'approver', 'auditor', 'viewer'];
+    }
+
+    function isValidSelfAssignedRole(r) {
+      return r is string && r in ['tenant_admin', 'ops_engineer', 'approver', 'auditor', 'viewer'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid == userId
+        && isNonEmptyString(data.email, 256)
+        && isNonEmptyString(data.tenantId, 128)
+        && isValidRole(data.role)
+        && isOptionalString(data, 'displayName', 128)
+        && (!('status' in data) || (data.status is string && data.status in ['active', 'suspended', 'pending']));
+    }
+
+    function isValidTenant(data) {
+      return isNonEmptyString(data.id, 128)
+        && isNonEmptyString(data.name, 256)
+        && isOptionalString(data, 'slug', 128)
+        && (!('status' in data) || (data.status is string && data.status in ['active', 'suspended', 'provisioning', 'archived']));
+    }
+
+    function isValidOperationalDoc(data) {
+      return isOptionalString(data, 'id', 128)
+        && isOptionalString(data, 'tenantId', 128)
+        && isOptionalString(data, 'title', 512)
+        && isOptionalString(data, 'name', 256);
+    }
+
+    function isValidTenantScopedDoc(data) {
+      return isValidOperationalDoc(data)
+        && isNonEmptyString(data.id, 128)
+        && isNonEmptyString(data.tenantId, 128);
+    }
+
+    function isValidAuditLog(data, logId) {
+      return isValidId(logId)
+        && isNonEmptyString(data.id, 128)
+        && isNonEmptyString(data.tenantId, 128)
+        && isNonEmptyString(data.action, 256)
+        && isNonEmptyString(data.module, 128)
+        && isNonEmptyString(data.status, 64);
+    }
+
+    function isValidAutonomousAgent(data) {
+      return isValidOperationalDoc(data)
+        && isNonEmptyString(data.id, 128)
+        && isNonEmptyString(data.tenantId, 128)
+        && isNonEmptyString(data.name, 160)
+        && isNonEmptyString(data.boundSopId, 128)
+        && data.status is string && data.status in ['active', 'shadow', 'paused']
+        && data.riskLevel is string && data.riskLevel in ['low', 'medium', 'high']
+        && data.cloudPlatform is string && data.cloudPlatform in ['AWS', 'Kubernetes', 'GCP', 'Azure', 'Hybrid']
+        && isOptionalString(data, 'description', 512)
+        && isOptionalString(data, 'boundSopTitle', 256);
+    }
+
+    function isValidSeedState(data, tenantId) {
+      return isNonEmptyString(data.tenantId, 128)
+        && data.tenantId == tenantId
+        && data.seededDomains is map
+        && isOptionalString(data, 'updatedAt', 64);
+    }
+
+    function isValidDecisionPolicy(data) {
+      return isValidTenantScopedDoc(data)
+        && isNonEmptyString(data.name, 256)
+        && isOptionalString(data, 'description', 1024)
+        && isOptionalString(data, 'layer', 64)
+        && data.enabled is bool
+        && isOptionalString(data, 'escalationTarget', 128)
+        && (!('riskLevel' in data) || (data.riskLevel is string && data.riskLevel in ['low', 'medium', 'high']));
+    }
+
+    function isValidDecisionChangelog(data, entryId) {
+      return isValidId(entryId)
+        && isNonEmptyString(data.id, 128)
+        && isNonEmptyString(data.tenantId, 128)
+        && isNonEmptyString(data.policyId, 128)
+        && isNonEmptyString(data.policyName, 256)
+        && isNonEmptyString(data.field, 64)
+        && isOptionalString(data, 'timestamp', 64)
+        && isOptionalString(data, 'rationale', 512);
+    }
+
+    function isValidDecisionSimulation(data) {
+      return isValidTenantScopedDoc(data)
+        && data.mode is string && data.mode in ['replay', 'synthetic']
+        && isNonEmptyString(data.signalTitle, 256)
+        && isNonEmptyString(data.predictedOutcome, 64)
+        && isOptionalString(data, 'createdAt', 64);
+    }
+
+    function isValidLiveWebhookAlert(data) {
+      return isValidTenantScopedDoc(data)
+        && isNonEmptyString(data.source, 64)
+        && isNonEmptyString(data.title, 256)
+        && data.status is string && data.status in ['received', 'correlated', 'promoted', 'dismissed']
+        && (!('severity' in data) || (data.severity is string && data.severity in ['info', 'warning', 'critical', 'disaster']));
+    }
+
+    // 1. Users collection (strict PII isolation & anti-privilege-escalation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isTenantAdmin());
+      allow list: if isTenantAdmin() && (isSuperAdmin() || resource.data.tenantId == currentUserTenantId());
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (
+          isSuperAdmin()
+          || (request.auth.uid == userId && (isValidSelfAssignedRole(incoming().role) || isBootstrapAdmin()))
+        );
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && (
+          isSuperAdmin()
+          || (isTenantAdmin() && incoming().role != 'super_admin' && existing().role != 'super_admin')
+          || (
+            request.auth.uid == userId
+            && !incoming().diff(existing()).affectedKeys().hasAny(['role', 'uid', 'status'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // 2. Tenants collection
+    match /tenants/{tenantId} {
+      allow get: if isSignedIn() && isValidId(tenantId);
+      allow list: if isSignedIn() && isNonEmptyString(existing().id, 128);
+      allow create, update: if isSuperAdmin() && isValidId(tenantId) && isValidTenant(incoming());
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 3. Role permissions collection
+    match /role_permissions/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list: if isSignedIn() && isNonEmptyString(existing().name, 128);
+      allow create, update: if isSuperAdmin() && isValidId(roleId) && isNonEmptyString(incoming().name, 128);
+      allow delete: if isSuperAdmin() && isValidId(roleId);
+    }
+
+    // 4. Incidents collection
+    match /incidents/{incidentId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(incidentId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(incidentId) && canReadTenantDoc(existing());
+    }
+
+    // 5. System layer health collection
+    match /system_health/{layerId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(layerId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(layerId);
+    }
+
+    // 6. KPIs collection
+    match /kpis/{kpiId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(kpiId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(kpiId);
+    }
+
+    // 7. Observability connectors collection
+    match /observability_connectors/{connectorId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(connectorId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(connectorId) && canReadTenantDoc(existing());
+    }
+
+    // 8. Correlated incidents collection
+    match /correlated_incidents/{incidentId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(incidentId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(incidentId) && canReadTenantDoc(existing());
+    }
+
+    // 9. Known patterns collection
+    match /known_patterns/{patternId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(patternId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(patternId) && canReadTenantDoc(existing());
+    }
+
+    // 10. SLA matrix policy collection
+    match /sla_matrix/{policyId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(policyId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(policyId);
+    }
+
+    // 11. Runbooks collection
+    match /runbooks/{runbookId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(runbookId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(runbookId) && canReadTenantDoc(existing());
+    }
+
+    // 12. Remediations collection
+    match /remediations/{remediationId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(remediationId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(remediationId);
+    }
+
+    // 13. AI governance models collection
+    match /ai_governance_models/{modelId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(modelId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(modelId);
+    }
+
+    // 14. Knowledge articles collection
+    match /knowledge_articles/{articleId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(articleId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(articleId) && canReadTenantDoc(existing());
+    }
+
+    // 15. Audit logs collection (strictly immutable append-only ledger)
+    match /audit_logs/{logId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create: if isSignedIn() && isValidAuditLog(incoming(), logId) && canWriteTenantDoc(incoming());
+      allow update, delete: if false;
+    }
+
+    // 16. Outbound integration connectors
+    match /integration_connectors/{connectorId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(connectorId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(connectorId) && canReadTenantDoc(existing());
+    }
+
+    // 17. Integration routing rules
+    match /integration_routing_rules/{ruleId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(ruleId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(ruleId) && canReadTenantDoc(existing());
+    }
+
+    // 18. Outbound notification logs
+    match /integration_outbound_logs/{logId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(logId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(logId);
+    }
+
+    // 19. Compliance reports collection
+    match /compliance_reports/{reportId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isSignedIn() && isValidId(reportId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isSuperAdmin() && isValidId(reportId);
+    }
+
+    // 20. FinOps summaries collection (strict path-level tenant scoping)
+    match /finops_summaries/{tenantId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(tenantId) && tenantId == currentUserTenantId());
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().tenantId == currentUserTenantId());
+      allow create, update: if isAdminOrOps() && isValidId(tenantId) && isValidOperationalDoc(incoming())
+        && (isSuperAdmin() || tenantId == currentUserTenantId());
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 21. Structured SOPs collection
+    match /structured_sops/{sopId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(sopId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(sopId) && canReadTenantDoc(existing());
+    }
+
+    // 22. Uploaded SOP documents collection
+    match /uploaded_sop_documents/{docId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(docId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(docId) && canReadTenantDoc(existing());
+    }
+
+    // 23. Skill packages collection
+    match /skill_packages/{skillId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(skillId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(skillId) && canReadTenantDoc(existing());
+    }
+
+    // 24. Custom autonomous remediation agents collection
+    match /autonomous_agents/{agentId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(agentId)
+        && isValidAutonomousAgent(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(agentId) && canReadTenantDoc(existing());
+    }
+
+    // 25. On-Call schedules & escalation policies (tenant-scoped)
+    match /on_call_schedules/{tenantId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(tenantId) && tenantId == currentUserTenantId());
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().tenantId == currentUserTenantId());
+      allow create, update: if isAdminOrOps() && isValidId(tenantId)
+        && (isSuperAdmin() || tenantId == currentUserTenantId());
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 26. Status page manual updates & incident log
+    match /status_updates/{updateId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps() && isValidId(updateId) && isValidTenantScopedDoc(incoming()) && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(updateId) && canReadTenantDoc(existing());
+    }
+
+    // 27. Persistent tenant seeding sentinel
+    match /tenant_seed_state/{tenantId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(tenantId) && tenantId == currentUserTenantId());
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().tenantId == currentUserTenantId());
+      allow create, update: if isAdminOrOps()
+        && isValidId(tenantId)
+        && isValidSeedState(incoming(), tenantId)
+        && (isSuperAdmin() || tenantId == currentUserTenantId());
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 28. Decision Engine governance policies
+    match /decision_policies/{policyId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(policyId)
+        && isValidDecisionPolicy(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(policyId) && canReadTenantDoc(existing());
+    }
+
+    // 29. Decision Engine immutable policy changelog
+    match /decision_policy_changelog/{entryId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create: if isAdminOrOps()
+        && isValidDecisionChangelog(incoming(), entryId)
+        && canWriteTenantDoc(incoming());
+      allow update, delete: if false;
+    }
+
+    // 30. Decision Engine simulation history
+    match /decision_simulations/{simId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(simId)
+        && isValidDecisionSimulation(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(simId) && canReadTenantDoc(existing());
+    }
+
+    // 31. Live webhook alerts
+    match /live_webhook_alerts/{alertId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(alertId)
+        && isValidLiveWebhookAlert(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(alertId) && canReadTenantDoc(existing());
+    }
+
+    // 32. Observability telemetry metrics catalog
+    match /observability_metrics/{metricId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(metricId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(metricId) && canReadTenantDoc(existing());
+    }
+
+    // 33. AI model router configuration (per tenant)
+    match /ai_router_configs/{tenantId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(tenantId) && tenantId == currentUserTenantId());
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().tenantId == currentUserTenantId());
+      allow create, update: if isAdminOrOps()
+        && isValidId(tenantId)
+        && isValidTenantScopedDoc(incoming())
+        && (isSuperAdmin() || (tenantId == currentUserTenantId() && incoming().tenantId == currentUserTenantId()));
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 34. Remediation visual playbooks
+    match /remediation_playbooks/{playbookId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(playbookId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(playbookId) && canReadTenantDoc(existing());
+    }
+
+    // 35. Shadow mode evaluations
+    match /shadow_evaluations/{evalId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(evalId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isAdminOrOps() && isValidId(evalId) && canReadTenantDoc(existing());
+    }
+
+    // 36. Immune gate safety checks
+    match /immune_gate_checks/{checkId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(checkId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(checkId) && canReadTenantDoc(existing());
+    }
+
+    // 37. SOP drift findings
+    match /sop_drift_findings/{findingId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(findingId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(findingId) && canReadTenantDoc(existing());
+    }
+
+    // 38. Postmortem follow-up action items
+    match /postmortem_actions/{actionId} {
+      allow read: if canReadTenantDoc(existing());
+      allow create, update: if isAdminOrOps()
+        && isValidId(actionId)
+        && isValidTenantScopedDoc(incoming())
+        && canWriteTenantDoc(incoming());
+      allow delete: if isTenantAdmin() && isValidId(actionId) && canReadTenantDoc(existing());
+    }
+
+    // 39. Pilot activation progress (per tenant)
+    match /pilot_activation/{tenantId} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(tenantId) && tenantId == currentUserTenantId());
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().tenantId == currentUserTenantId());
+      allow create, update: if isAdminOrOps()
+        && isValidId(tenantId)
+        && isValidTenantScopedDoc(incoming())
+        && (isSuperAdmin() || (tenantId == currentUserTenantId() && incoming().tenantId == currentUserTenantId()));
+      allow delete: if isSuperAdmin() && isValidId(tenantId);
+    }
+
+    // 40. Persona onboarding & RBAC module configs
+    match /persona_configs/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list: if isSignedIn() && isNonEmptyString(existing().role, 64);
+      allow create, update: if isTenantAdmin()
+        && isValidId(roleId)
+        && isValidOperationalDoc(incoming())
+        && isNonEmptyString(incoming().role, 64);
+      allow delete: if isSuperAdmin() && isValidId(roleId);
+    }
+  }
+}

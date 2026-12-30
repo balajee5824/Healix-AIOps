@@ -1,0 +1,6 @@
+{
+  "name": "Healix",
+  "description": "AI-powered self-healing IT operations (AIOps) platform with SLM Model Routing, Alert Storm Deduplication, Tiered Incident Intelligence, Real-time Autonomous Remediation, Observability, AI Governance, and Multi-Tenant Fleet Administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
